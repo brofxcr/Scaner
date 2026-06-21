@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Funding Rate Arbitrage Scanner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #080c14;
+    --surface: #0d1420;
+    --surface2: #111827;
+    --border: #1e2d42;
+    --border2: #243347;
+    --accent: #00e5ff;
+    --accent2: #0097a7;
+    --green: #00e676;
+    --green-dim: rgba(0,230,118,0.12);
+    --red: #ff1744;
+    --red-dim: rgba(255,23,68,0.12);
+    --gold: #ffd600;
+    --text: #c8d8ec;
+    --text-dim: #5a7a9a;
+    --text-bright: #e8f4ff;
+    --mono: 'Space Mono', monospace;
+    --sans: 'Syne', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── SCANLINES OVERLAY ── */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,229,255,0.013) 2px,
+      rgba(0,229,255,0.013) 4px
+    );
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  /* ── HEADER ── */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 32px;
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(180deg, #0a1525 0%, var(--bg) 100%);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    backdrop-filter: blur(8px);
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .logo-icon {
+    width: 36px;
+    height: 36px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    animation: pulse-logo 3s ease-in-out infinite;
+  }
+
+  @keyframes pulse-logo {
+    0%, 100% { filter: drop-shadow(0 0 6px var(--accent)); }
+    50% { filter: drop-shadow(0 0 18px var(--accent)); }
+  }
+
+  .logo-text {
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    color: var(--text-bright);
+  }
+
+  .logo-text span { color: var(--accent); }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+
+  .status-badge {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-dim);
+  }
+
+  .status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--text-dim);
+    transition: background 0.3s;
+  }
+
+  .status-dot.live {
+    background: var(--green);
+    box-shadow: 0 0 8px var(--green);
+    animation: blink 2s ease-in-out infinite;
+  }
+
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+
+  .last-update {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-dim);
+  }
+
+  .btn-refresh {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 16px;
+    background: transparent;
+    border: 1px solid var(--accent2);
+    color: var(--accent);
+    font-family: var(--mono);
+    font-size: 11px;
+    cursor: pointer;
+    letter-spacing: 0.08em;
+    transition: all 0.2s;
+    clip-path: polygon(6px 0%, 100% 0%, calc(100% - 6px) 100%, 0% 100%);
+  }
+
+  .btn-refresh:hover {
+    background: rgba(0,229,255,0.08);
+    border-color: var(--accent);
+    box-shadow: 0 0 16px rgba(0,229,255,0.2);
+  }
+
+  .btn-refresh.spinning svg { animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── CONTROLS ── */
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 16px 32px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    flex-wrap: wrap;
+  }
+
+  .control-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .control-label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    color: var(--text-dim);
+    text-transform: uppercase;
+  }
+
+  .search-input {
+    background: var(--surface2);
+    border: 1px solid var(--border2);
+    color: var(--text-bright);
+    font-family: var(--mono);
+    font-size: 13px;
+    padding: 7px 14px;
+    outline: none;
+    width: 180px;
+    transition: all 0.2s;
+    clip-path: polygon(4px 0%, 100% 0%, calc(100% - 4px) 100%, 0% 100%);
+  }
+
+  .search-input:focus {
+    border-color: var(--accent2);
+    box-shadow: 0 0 12px rgba(0,229,255,0.15);
+  }
+
+  .search-input::placeholder { color: var(--text-dim); }
+
+  .exchange-filters {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .exch-btn {
+    padding: 6px 12px;
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+    border: 1px solid var(--border2);
+    background: transparent;
+    color: var(--text-dim);
+    transition: all 0.18s;
+    position: relative;
+    text-transform: uppercase;
+  }
+
+  .exch-btn.active {
+    color: var(--accent);
+    border-color: var(--accent);
+    background: rgba(0,229,255,0.07);
+    box-shadow: inset 0 0 12px rgba(0,229,255,0.08);
+  }
+
+  .exch-btn:hover { border-color: var(--accent2); color: var(--text-bright); }
+
+  /* spread filter */
+  .spread-btns { display: flex; gap: 6px; }
+  .spread-btn {
+    padding: 6px 10px;
+    font-family: var(--mono);
+    font-size: 11px;
+    cursor: pointer;
+    border: 1px solid var(--border2);
+    background: transparent;
+    color: var(--text-dim);
+    transition: all 0.18s;
+  }
+  .spread-btn.active-pos { color: var(--green); border-color: var(--green); background: var(--green-dim); }
+  .spread-btn.active-neg { color: var(--red); border-color: var(--red); background: var(--red-dim); }
+  .spread-btn.active-all { color: var(--accent); border-color: var(--accent); background: rgba(0,229,255,0.07); }
+  .spread-btn:hover { border-color: var(--text-dim); }
+
+  /* ── STATS BAR ── */
+  .stats-bar {
+    display: flex;
+    gap: 0;
+    padding: 0 32px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  .stat-item {
+    padding: 12px 24px 12px 0;
+    margin-right: 24px;
+    border-right: 1px solid var(--border);
+  }
+
+  .stat-item:last-child { border-right: none; }
+
+  .stat-label {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+
+  .stat-value {
+    font-family: var(--mono);
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--text-bright);
+  }
+
+  .stat-value.green { color: var(--green); }
+  .stat-value.red { color: var(--red); }
+  .stat-value.gold { color: var(--gold); }
+
+  /* ── TABLE CONTAINER ── */
+  .table-container {
+    padding: 24px 32px;
+    overflow-x: auto;
+  }
+
+  .data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+
+  .data-table thead tr {
+    border-bottom: 2px solid var(--accent2);
+  }
+
+  .data-table th {
+    padding: 10px 12px;
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    text-align: left;
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+    transition: color 0.15s;
+    position: relative;
+  }
+
+  .data-table th:hover { color: var(--accent); }
+
+  .data-table th.sorted { color: var(--accent); }
+
+  .sort-arrow {
+    display: inline-block;
+    margin-left: 4px;
+    opacity: 0.4;
+    font-size: 9px;
+  }
+  .data-table th.sorted .sort-arrow { opacity: 1; color: var(--accent); }
+
+  .data-table tbody tr {
+    border-bottom: 1px solid var(--border);
+    transition: background 0.12s;
+    animation: row-in 0.3s ease both;
+  }
+
+  @keyframes row-in {
+    from { opacity: 0; transform: translateX(-6px); }
+    to   { opacity: 1; transform: translateX(0); }
+  }
+
+  .data-table tbody tr:hover { background: rgba(0,229,255,0.035); }
+
+  .data-table td {
+    padding: 11px 12px;
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+
+  /* SYMBOL */
+  .cell-symbol {
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-bright);
+    letter-spacing: 0.04em;
+  }
+
+  /* EXCHANGE TAG */
+  .exch-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 7px;
+    border-radius: 2px;
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+  }
+
+  .exch-binance  { background: rgba(243,186,47,0.12); color: #f3ba2f; border: 1px solid rgba(243,186,47,0.25); }
+  .exch-bybit    { background: rgba(255,140,0,0.12);  color: #ff8c00; border: 1px solid rgba(255,140,0,0.25); }
+  .exch-bitget   { background: rgba(0,229,255,0.10);  color: var(--accent); border: 1px solid rgba(0,229,255,0.2); }
+  .exch-mexc     { background: rgba(0,210,90,0.10);   color: #00d25a; border: 1px solid rgba(0,210,90,0.2); }
+  .exch-gate     { background: rgba(180,100,255,0.10);color: #b464ff; border: 1px solid rgba(180,100,255,0.2); }
+
+  .market-badge {
+    display: inline-block;
+    padding: 2px 6px;
+    font-family: var(--mono);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    margin-left: 4px;
+  }
+  .market-spot    { background: rgba(100,180,255,0.1); color: #64b4ff; border: 1px solid rgba(100,180,255,0.2); }
+  .market-futures { background: rgba(255,160,0,0.1);   color: #ffa000; border: 1px solid rgba(255,160,0,0.2); }
+
+  /* PRICE */
+  .cell-price {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    color: var(--text);
+  }
+
+  /* SPREAD */
+  .cell-spread {
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .spread-pos { color: var(--green); text-shadow: 0 0 8px rgba(0,230,118,0.4); }
+  .spread-neg { color: var(--red); }
+  .spread-zero { color: var(--text-dim); }
+
+  /* FUNDING RATE */
+  .cell-fr {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    font-weight: 700;
+  }
+  .fr-pos { color: var(--green); }
+  .fr-neg { color: var(--red); }
+
+  /* FUNDING TIMER */
+  .cell-timer {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--gold);
+  }
+
+  /* VOLUME */
+  .cell-vol {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--text-dim);
+  }
+
+  /* DIRECTION ARROW */
+  .direction-cell {
+    font-size: 16px;
+    text-align: center;
+  }
+
+  /* ── LOADING / ERROR ── */
+  .loading-overlay {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 80px;
+    gap: 16px;
+  }
+
+  .spinner {
+    width: 40px;
+    height: 40px;
+    border: 2px solid var(--border2);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+
+  .loading-text {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text-dim);
+    letter-spacing: 0.1em;
+  }
+
+  .no-data {
+    text-align: center;
+    padding: 60px;
+    font-family: var(--mono);
+    color: var(--text-dim);
+    font-size: 13px;
+  }
+
+  /* ── COUNTDOWN ── */
+  .countdown-bar {
+    height: 2px;
+    background: var(--border);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .countdown-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent2), var(--accent));
+    width: 100%;
+    transition: width 1s linear;
+  }
+
+  /* ── SCROLL ── */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--accent2); }
+
+  /* ── TOOLTIP ── */
+  [data-tip] { position: relative; cursor: help; }
+  [data-tip]:hover::after {
+    content: attr(data-tip);
+    position: absolute;
+    bottom: calc(100% + 6px);
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--surface2);
+    border: 1px solid var(--border2);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 10px;
+    padding: 5px 9px;
+    white-space: nowrap;
+    pointer-events: none;
+    z-index: 999;
+  }
+
+  .row-highlight-green { background: rgba(0,230,118,0.03) !important; }
+  .row-highlight-red   { background: rgba(255,23,68,0.03)  !important; }
+
+  /* counter */
+  .results-count {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    padding: 8px 32px;
+  }
+
+  .errors-panel {
+    margin: 0 32px 12px;
+    padding: 10px 14px;
+    background: rgba(255,23,68,0.07);
+    border: 1px solid rgba(255,23,68,0.2);
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--red);
+    display: none;
+  }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">
+    <div class="logo-icon"></div>
+    <div class="logo-text">ARBI<span>SCAN</span></div>
+  </div>
+  <div class="header-right">
+    <div class="status-badge">
+      <div class="status-dot" id="statusDot"></div>
+      <span id="statusText">CONNECTING…</span>
+    </div>
+    <div class="last-update" id="lastUpdate">—</div>
+    <button class="btn-refresh" id="btnRefresh" onclick="triggerRefresh()">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+        <polyline points="23 4 23 10 17 10"></polyline>
+        <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+      </svg>
+      REFRESH
+    </button>
+  </div>
+</header>
+
+<!-- COUNTDOWN BAR -->
+<div class="countdown-bar"><div class="countdown-fill" id="countdownFill"></div></div>
+
+<!-- CONTROLS -->
+<div class="controls">
+  <div class="control-group">
+    <span class="control-label">Search</span>
+    <input type="text" class="search-input" id="searchInput" placeholder="BTC, ETH…" oninput="applyFilters()">
+  </div>
+
+  <div class="control-group">
+    <span class="control-label">Exchange</span>
+    <div class="exchange-filters" id="exchangeFilters">
+      <button class="exch-btn active" data-exch="binance" onclick="toggleExchange(this)">Binance</button>
+      <button class="exch-btn active" data-exch="bybit"   onclick="toggleExchange(this)">Bybit</button>
+      <button class="exch-btn active" data-exch="bitget"  onclick="toggleExchange(this)">Bitget</button>
+      <button class="exch-btn active" data-exch="mexc"    onclick="toggleExchange(this)">MEXC</button>
+      <button class="exch-btn active" data-exch="gate"    onclick="toggleExchange(this)">Gate.io</button>
+    </div>
+  </div>
+
+  <div class="control-group">
+    <span class="control-label">Spread</span>
+    <div class="spread-btns">
+      <button class="spread-btn active-all" id="spreadAll" onclick="setSpreadFilter('all',this)">ALL</button>
+      <button class="spread-btn" id="spreadPos" onclick="setSpreadFilter('pos',this)">▲ POS</button>
+      <button class="spread-btn" id="spreadNeg" onclick="setSpreadFilter('neg',this)">▼ NEG</button>
+    </div>
+  </div>
+</div>
+
+<!-- STATS -->
+<div class="stats-bar">
+  <div class="stat-item">
+    <div class="stat-label">Total Opportunities</div>
+    <div class="stat-value" id="statTotal">—</div>
+  </div>
+  <div class="stat-item">
+    <div class="stat-label">Positive Spread</div>
+    <div class="stat-value green" id="statPos">—</div>
+  </div>
+  <div class="stat-item">
+    <div class="stat-label">Negative Spread</div>
+    <div class="stat-value red" id="statNeg">—</div>
+  </div>
+  <div class="stat-item">
+    <div class="stat-label">Max Funding Rate</div>
+    <div class="stat-value gold" id="statMaxFR">—</div>
+  </div>
+  <div class="stat-item">
+    <div class="stat-label">Best Spread</div>
+    <div class="stat-value gold" id="statBestSpread">—</div>
+  </div>
+</div>
+
+<!-- ERRORS -->
+<div class="errors-panel" id="errorsPanel"></div>
+
+<!-- RESULTS COUNT -->
+<div class="results-count" id="resultsCount"></div>
+
+<!-- TABLE -->
+<div class="table-container">
+  <div id="loadingOverlay" class="loading-overlay">
+    <div class="spinner"></div>
+    <div class="loading-text">SCANNING EXCHANGES…</div>
+  </div>
+
+  <table class="data-table" id="mainTable" style="display:none">
+    <thead>
+      <tr>
+        <th onclick="sortBy('symbol')">Symbol <span class="sort-arrow">↕</span></th>
+        <th onclick="sortBy('buy_exchange')">Buy Exchange <span class="sort-arrow">↕</span></th>
+        <th onclick="sortBy('buy_market_type')">Buy Type <span class="sort-arrow">↕</span></th>
+        <th onclick="sortBy('buy_price')">Buy Price <span class="sort-arrow">↕</span></th>
+        <th></th>
+        <th onclick="sortBy('sell_exchange')">Sell Exchange <span class="sort-arrow">↕</span></th>
+        <th onclick="sortBy('sell_market_type')">Sell Type <span class="sort-arrow">↕</span></th>
+        <th onclick="sortBy('sell_price')">Sell Price <span class="sort-arrow">↕</span></th>
+        <th onclick="sortBy('spread_pct')" class="sorted">Spread % <span class="sort-arrow">↓</span></th>
+        <th onclick="sortBy('funding_rate')">Funding Rate <span class="sort-arrow">↕</span></th>
+        <th onclick="sortBy('funding_interval')">Interval <span class="sort-arrow">↕</span></th>
+        <th>Next Funding</th>
+        <th onclick="sortBy('spot_volume_24h')">Spot Vol 24h <span class="sort-arrow">↕</span></th>
+        <th onclick="sortBy('futures_volume_24h')">Fut Vol 24h <span class="sort-arrow">↕</span></th>
+      </tr>
+    </thead>
+    <tbody id="tableBody"></tbody>
+  </table>
+  <div class="no-data" id="noData" style="display:none">No opportunities match your filters.</div>
+</div>
+
+<script>
+// ── STATE ──────────────────────────────────────────────────────────────────────
+let allData = [];
+let sortKey = 'funding_rate';
+let sortDir = -1; // -1 = desc
+let spreadFilter = 'all';
+let activeExchanges = new Set(['binance','bybit','bitget','mexc','gate']);
+let countdownTimer = null;
+let nextRefreshAt = Date.now() + 30000;
+const REFRESH_INTERVAL_MS = 30000;
+
+// ── FORMATTING HELPERS ─────────────────────────────────────────────────────────
+function fmtPrice(p) {
+  if (!p) return '—';
+  if (p >= 1000) return p.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  if (p >= 1)    return p.toFixed(4);
+  return p.toFixed(6);
+}
+
+function fmtVol(v) {
+  if (!v) return '—';
+  if (v >= 1e9) return (v/1e9).toFixed(2) + 'B';
+  if (v >= 1e6) return (v/1e6).toFixed(2) + 'M';
+  if (v >= 1e3) return (v/1e3).toFixed(1) + 'K';
+  return v.toFixed(0);
+}
+
+function exchClass(e) {
+  const map = {binance:'exch-binance', bybit:'exch-bybit', bitget:'exch-bitget', mexc:'exch-mexc', gate:'exch-gate'};
+  return map[e] || '';
+}
+
+function exchLabel(e) {
+  const map = {binance:'Binance', bybit:'Bybit', bitget:'Bitget', mexc:'MEXC', gate:'Gate.io'};
+  return map[e] || e;
+}
+
+function marketBadge(mt) {
+  if (mt === 'Spot') return `<span class="market-badge market-spot">SPOT</span>`;
+  return `<span class="market-badge market-futures">PERP</span>`;
+}
+
+function spreadClass(s) {
+  if (s > 0.01) return 'spread-pos';
+  if (s < -0.01) return 'spread-neg';
+  return 'spread-zero';
+}
+
+function frClass(fr) {
+  if (fr === null || fr === undefined) return '';
+  return fr > 0 ? 'fr-pos' : (fr < 0 ? 'fr-neg' : '');
+}
+
+// ── LIVE COUNTDOWN ─────────────────────────────────────────────────────────────
+function startCountdown() {
+  if (countdownTimer) clearInterval(countdownTimer);
+  countdownTimer = setInterval(() => {
+    const remaining = nextRefreshAt - Date.now();
+    const pct = Math.max(0, (remaining / REFRESH_INTERVAL_MS) * 100);
+    document.getElementById('countdownFill').style.width = pct + '%';
+    if (remaining <= 0) clearInterval(countdownTimer);
+  }, 250);
+}
+
+// ── FETCH DATA ─────────────────────────────────────────────────────────────────
+async function fetchData() {
+  try {
+    const res = await fetch('/api/opportunities');
+    const json = await res.json();
+
+    allData = json.opportunities || [];
+    const lu = json.last_updated;
+    const errors = json.errors || [];
+
+    // Update status
+    const dot = document.getElementById('statusDot');
+    const txt = document.getElementById('statusText');
+    if (allData.length > 0) {
+      dot.className = 'status-dot live';
+      txt.textContent = 'LIVE';
+    } else {
+      dot.className = 'status-dot';
+      txt.textContent = lu ? 'LOADED' : 'CONNECTING…';
+    }
+
+    if (lu) {
+      const d = new Date(lu);
+      document.getElementById('lastUpdate').textContent = 'Updated: ' + d.toLocaleTimeString();
+    }
+
+    // Errors
+    const ep = document.getElementById('errorsPanel');
+    if (errors.length) {
+      ep.style.display = 'block';
+      ep.textContent = '⚠ Exchange errors: ' + errors.join(' | ');
+    } else {
+      ep.style.display = 'none';
+    }
+
+    applyFilters();
+  } catch (e) {
+    console.error(e);
+    document.getElementById('statusDot').className = 'status-dot';
+    document.getElementById('statusText').textContent = 'ERROR';
+  }
+}
+
+async function triggerRefresh() {
+  const btn = document.getElementById('btnRefresh');
+  btn.classList.add('spinning');
+  try {
+    await fetch('/api/refresh', {method:'POST'});
+    await new Promise(r => setTimeout(r, 3000));
+    await fetchData();
+  } finally {
+    btn.classList.remove('spinning');
+  }
+  nextRefreshAt = Date.now() + REFRESH_INTERVAL_MS;
+  startCountdown();
+}
+
+// ── FILTER / SORT / RENDER ─────────────────────────────────────────────────────
+function applyFilters() {
+  const search = document.getElementById('searchInput').value.trim().toUpperCase();
+
+  let filtered = allData.filter(row => {
+    // Symbol search
+    if (search && !row.symbol.toUpperCase().includes(search)) return false;
+
+    // Exchange filter: either buy or sell exchange must be in active set
+    const buyOk  = activeExchanges.has(row.buy_exchange);
+    const sellOk = activeExchanges.has(row.sell_exchange);
+    if (!buyOk && !sellOk) return false;
+
+    // Spread filter
+    if (spreadFilter === 'pos' && row.spread_pct <= 0) return false;
+    if (spreadFilter === 'neg' && row.spread_pct >= 0) return false;
+
+    return true;
+  });
+
+  // Sort
+  filtered.sort((a, b) => {
+    let va = a[sortKey], vb = b[sortKey];
+    if (va === null || va === undefined) va = -Infinity;
+    if (vb === null || vb === undefined) vb = -Infinity;
+    if (typeof va === 'string') va = va.toLowerCase();
+    if (typeof vb === 'string') vb = vb.toLowerCase();
+    return sortDir * (va > vb ? 1 : va < vb ? -1 : 0);
+  });
+
+  renderStats(filtered, allData);
+  renderTable(filtered);
+  updateSortHeaders();
+  document.getElementById('resultsCount').textContent =
+    `Showing ${filtered.length} of ${allData.length} opportunities`;
+}
+
+function renderStats(filtered, all) {
+  const posCount = all.filter(r => r.spread_pct > 0).length;
+  const negCount = all.filter(r => r.spread_pct <= 0).length;
+  const maxFR    = Math.max(...all.map(r => Math.abs(r.funding_rate || 0)));
+  const bestSpread = Math.max(...all.map(r => r.spread_pct));
+
+  document.getElementById('statTotal').textContent = all.length;
+  document.getElementById('statPos').textContent   = posCount;
+  document.getElementById('statNeg').textContent   = negCount;
+  document.getElementById('statMaxFR').textContent = maxFR > 0 ? maxFR.toFixed(4) + '%' : '—';
+  document.getElementById('statBestSpread').textContent = isFinite(bestSpread) ? bestSpread.toFixed(4) + '%' : '—';
+}
+
+function renderTable(rows) {
+  const loading = document.getElementById('loadingOverlay');
+  const table   = document.getElementById('mainTable');
+  const noData  = document.getElementById('noData');
+  const tbody   = document.getElementById('tableBody');
+
+  if (allData.length === 0) {
+    loading.style.display = 'flex';
+    table.style.display   = 'none';
+    noData.style.display  = 'none';
+    return;
+  }
+
+  loading.style.display = 'none';
+
+  if (rows.length === 0) {
+    table.style.display  = 'none';
+    noData.style.display = 'block';
+    return;
+  }
+
+  table.style.display  = '';
+  noData.style.display = 'none';
+
+  tbody.innerHTML = rows.map((row, i) => {
+    const rowClass = row.spread_pct > 0 ? 'row-highlight-green' : (row.spread_pct < 0 ? 'row-highlight-red' : '');
+    const frDisplay = row.funding_rate !== null && row.funding_rate !== undefined
+      ? (row.funding_rate > 0 ? '+' : '') + row.funding_rate.toFixed(4) + '%'
+      : '—';
+    const frTip = row.funding_rate > 0
+      ? 'Short collects funding'
+      : (row.funding_rate < 0 ? 'Long collects funding' : '');
+
+    return `<tr class="${rowClass}" style="animation-delay:${i*18}ms">
+      <td class="cell-symbol">${row.symbol}</td>
+      <td><span class="exch-tag ${exchClass(row.buy_exchange)}">${exchLabel(row.buy_exchange)}</span></td>
+      <td>${marketBadge(row.buy_market_type)}</td>
+      <td class="cell-price">$${fmtPrice(row.buy_price)}</td>
+      <td class="direction-cell">→</td>
+      <td><span class="exch-tag ${exchClass(row.sell_exchange)}">${exchLabel(row.sell_exchange)}</span></td>
+      <td>${marketBadge(row.sell_market_type)}</td>
+      <td class="cell-price">$${fmtPrice(row.sell_price)}</td>
+      <td class="cell-spread ${spreadClass(row.spread_pct)}">${row.spread_pct >= 0 ? '+' : ''}${row.spread_pct.toFixed(4)}%</td>
+      <td class="cell-fr ${frClass(row.funding_rate)}" ${frTip ? `data-tip="${frTip}"` : ''}>${frDisplay}</td>
+      <td style="font-family:var(--mono);font-size:11.5px;color:var(--text-dim)">${row.funding_interval ? row.funding_interval + 'h' : '—'}</td>
+      <td class="cell-timer">${row.next_funding_in || '—'}</td>
+      <td class="cell-vol">$${fmtVol(row.spot_volume_24h)}</td>
+      <td class="cell-vol">$${fmtVol(row.futures_volume_24h)}</td>
+    </tr>`;
+  }).join('');
+}
+
+function updateSortHeaders() {
+  document.querySelectorAll('.data-table th').forEach(th => {
+    th.classList.remove('sorted');
+    const arrow = th.querySelector('.sort-arrow');
+    if (arrow) arrow.textContent = '↕';
+  });
+  // Find matching th
+  const ths = document.querySelectorAll('.data-table th[onclick]');
+  ths.forEach(th => {
+    const match = th.getAttribute('onclick').match(/sortBy\('(\w+)'\)/);
+    if (match && match[1] === sortKey) {
+      th.classList.add('sorted');
+      const arrow = th.querySelector('.sort-arrow');
+      if (arrow) arrow.textContent = sortDir === -1 ? '↓' : '↑';
+    }
+  });
+}
+
+function sortBy(key) {
+  if (sortKey === key) {
+    sortDir *= -1;
+  } else {
+    sortKey = key;
+    sortDir = -1;
+  }
+  applyFilters();
+}
+
+function toggleExchange(btn) {
+  const exch = btn.dataset.exch;
+  if (activeExchanges.has(exch)) {
+    if (activeExchanges.size === 1) return; // keep at least one
+    activeExchanges.delete(exch);
+    btn.classList.remove('active');
+  } else {
+    activeExchanges.add(exch);
+    btn.classList.add('active');
+  }
+  applyFilters();
+}
+
+function setSpreadFilter(type, btn) {
+  spreadFilter = type;
+  document.querySelectorAll('.spread-btn').forEach(b => {
+    b.className = 'spread-btn';
+  });
+  if (type === 'all') btn.className = 'spread-btn active-all';
+  else if (type === 'pos') btn.className = 'spread-btn active-pos';
+  else btn.className = 'spread-btn active-neg';
+  applyFilters();
+}
+
+// ── LIVE TIMERS (update next-funding countdown every second) ──────────────────
+function updateTimers() {
+  // Re-render timers without full table rebuild (performance)
+  // We do this by recalculating from ts stored on rows
+  // Since we don't store ts in DOM, we re-call applyFilters lightly
+  // Instead, just poll every 1s and update from last allData
+}
+
+// ── AUTO REFRESH ───────────────────────────────────────────────────────────────
+function scheduleAutoRefresh() {
+  setInterval(async () => {
+    await fetchData();
+    nextRefreshAt = Date.now() + REFRESH_INTERVAL_MS;
+    startCountdown();
+  }, REFRESH_INTERVAL_MS);
+}
+
+// ── INIT ───────────────────────────────────────────────────────────────────────
+(async () => {
+  await fetchData();
+  nextRefreshAt = Date.now() + REFRESH_INTERVAL_MS;
+  startCountdown();
+  scheduleAutoRefresh();
+})();
+</script>
+</body>
+</html>
