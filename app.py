@@ -1024,9 +1024,10 @@ def api_refresh():
     threading.Thread(target=refresh_data, daemon=True).start()
     return jsonify({"status": "started"})
 
+threading.Thread(target=refresh_data, daemon=True).start()
+threading.Thread(target=_bg_loop,     daemon=True).start()
+
 if __name__ == "__main__":
-    threading.Thread(target=refresh_data, daemon=True).start()
-    threading.Thread(target=_bg_loop,     daemon=True).start()
     port = int(os.environ.get("PORT", 5000))
     log.info(f"→ http://localhost:{port}")
     app.run(host="0.0.0.0", port=port, debug=False)
